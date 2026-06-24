@@ -1,0 +1,25 @@
+{
+  "name": "@neuroncrm/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "echo 'api-client: source-only package'",
+    "clean": "rm -rf dist .turbo"
+  },
+  "dependencies": {
+    "@neuroncrm/types": "workspace:*"
+  },
+  "peerDependencies": {
+    "typescript": "^5.6.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

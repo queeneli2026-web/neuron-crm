@@ -1,0 +1,12 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm 11 moved per-project settings here from package.json.
+# allowBuilds is the replacement for the old pnpm.onlyBuiltDependencies field.
+allowBuilds:
+  "@prisma/client": true
+  "@prisma/engines": true
+  argon2: true
+  esbuild: true
+  prisma: true

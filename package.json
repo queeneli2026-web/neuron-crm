@@ -1,0 +1,28 @@
+{
+  "name": "neuroncrm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NeuronCRM — AI-native revenue + customer platform",
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --stream dev",
+    "build": "pnpm -r --stream build",
+    "typecheck": "pnpm -r --stream typecheck",
+    "lint": "pnpm -r --stream lint",
+    "test": "pnpm -r --stream test",
+    "clean": "pnpm -r --stream clean && rm -rf node_modules",
+    "db:generate": "pnpm --filter @neuroncrm/db generate",
+    "db:migrate": "pnpm --filter @neuroncrm/db migrate",
+    "db:migrate:dev": "pnpm --filter @neuroncrm/db migrate:dev",
+    "db:reset": "pnpm --filter @neuroncrm/db reset",
+    "db:seed": "pnpm --filter @neuroncrm/db seed",
+    "db:studio": "pnpm --filter @neuroncrm/db studio"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "@types/node": "^22.10.0"
+  }
+}

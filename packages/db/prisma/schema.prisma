@@ -1,0 +1,279 @@
+// NeuronCRM database schema
+//
+// Multi-tenant from day one: every domain table has a `workspaceId` foreign key
+// with an index. The API enforces workspace scoping via a Prisma client
+// extension (see src/tenant.ts). The `workspaceId` is read from the JWT and
+// cannot be set by the client.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = []
+}
+
+datasource db {
+  provider          = "postgresql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+// ---------- Enums ----------
+enum WorkspaceRole {
+  owner
+  admin
+  member
+  viewer
+}
+
+enum ActivityType {
+  call
+  email
+  meeting
+  note
+  task
+}
+
+enum DealStatus {
+  open
+  won
+  lost
+}
+
+// ---------- Workspace + users ----------
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members       WorkspaceMember[]
+  contacts      Contact[]
+  companies     Company[]
+  pipelines     Pipeline[]
+  stages        PipelineStage[]
+  deals         Deal[]
+  activities    Activity[]
+  tags          Tag[]
+  refreshTokens RefreshToken[]
+  resetTokens   PasswordResetToken[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships     WorkspaceMember[]
+  refreshTokens   RefreshToken[]
+  resetTokens     PasswordResetToken[]
+  // Reverse relations for owned records
+  ownedContacts   Contact[]   @relation("ContactOwner")
+  ownedCompanies  Company[]   @relation("CompanyOwner")
+  ownedDeals      Deal[]      @relation("DealOwner")
+  ownedActivities Activity[]  @relation("ActivityOwner")
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(member)
+  createdAt   DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId])
+  @@index([userId])
+}
+
+// ---------- Auth support tables ----------
+model RefreshToken {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String
+  // Store only the SHA-256 hash of the refresh token, never the raw token.
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([workspaceId])
+}
+
+model PasswordResetToken {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------- Core CRM domain ----------
+model Contact {
+  id          String   @id @default(cuid())
+  workspaceId String
+  companyId   String?
+  firstName   String
+  lastName    String?
+  email       String?
+  phone       String?
+  title       String?
+  ownerId     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  company   Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  owner     User?     @relation("ContactOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  deals     Deal[]    @relation("DealPrimaryContact")
+  activities Activity[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, companyId])
+  @@index([workspaceId, email])
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  domain      String?
+  industry    String?
+  size        String?
+  ownerId     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  owner      User?      @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  contacts   Contact[]
+  deals      Deal[]
+  activities Activity[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, name])
+  @@index([workspaceId, domain])
+}
+
+model Pipeline {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  stages    PipelineStage[]
+  deals     Deal[]
+
+  @@index([workspaceId])
+}
+
+model PipelineStage {
+  id          String   @id @default(cuid())
+  workspaceId String
+  pipelineId  String
+  name        String
+  position    Int
+  probability Int      @default(0) // 0..100
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pipeline  Pipeline  @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  deals     Deal[]
+
+  @@unique([pipelineId, position])
+  @@index([workspaceId])
+  @@index([pipelineId])
+}
+
+model Deal {
+  id                String     @id @default(cuid())
+  workspaceId       String
+  pipelineId        String
+  stageId           String
+  name              String
+  companyId         String?
+  primaryContactId  String?
+  ownerId           String?
+  // Minor units (cents). Keeps arithmetic exact, avoids float drift.
+  amount            Int        @default(0)
+  currency          String     @default("USD")
+  status            DealStatus @default(open)
+  expectedCloseAt   DateTime?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pipeline       Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Restrict)
+  stage          PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  company        Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  primaryContact Contact?      @relation("DealPrimaryContact", fields: [primaryContactId], references: [id], onDelete: SetNull)
+  owner          User?         @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  activities     Activity[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, stageId])
+  @@index([workspaceId, ownerId])
+  @@index([workspaceId, companyId])
+}
+
+model Activity {
+  id          String       @id @default(cuid())
+  workspaceId String
+  type        ActivityType
+  subject     String
+  body        String?
+  occurredAt  DateTime     @default(now())
+  contactId   String?
+  companyId   String?
+  dealId      String?
+  ownerId     String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  company   Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  deal      Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  owner     User?     @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@index([workspaceId, type])
+  @@index([workspaceId, occurredAt])
+  @@index([workspaceId, dealId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, companyId])
+}
+
+model Tag {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  color       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}

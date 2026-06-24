@@ -1,0 +1,15 @@
+/*
+ * NeuronCRM web app styles.
+ *
+ * Design tokens (slate + indigo default — change in this file):
+ *   --background / --foreground         surface + body text
+ *   --primary / --primary-foreground   brand color
+ *   --secondary / --muted / --accent    neutral surfaces
+ *   --destructive                       danger color
+ *   --border / --input / --ring         borders + focus rings
+ *   --radius                            base border radius
+ *
+ * The matching Tailwind theme keys live in tailwind.config.ts. To re-skin
+ * the app, change the HSL values here.
+ */
+@import '@neuroncrm/ui/styles.css';
