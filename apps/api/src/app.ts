@@ -38,22 +38,24 @@ export function buildServer(): FastifyInstance {
   app.register(registerHealthRoutes, { prefix: '/' });
   app.register(registerAuthRoutes, { prefix: '/auth' });
 
-  app.setErrorHandler((err, request, reply) => {
+  app.setErrorHandler((err: unknown, request, reply) => {
     request.log.error({ err }, 'request failed');
     if (reply.statusCode < 400) reply.code(500);
-    if (err.validation) {
+    // Fastify validation errors arrive as a plain object on `err.validation`.
+    const e = err as { validation?: unknown; code?: string; message?: string };
+    if (e.validation) {
       return reply.send({
         error: {
           code: 'validation_error',
           message: 'Invalid request',
-          details: err.validation,
+          details: e.validation,
         },
       });
     }
     return reply.send({
       error: {
-        code: err.code ?? 'internal_error',
-        message: err.message || 'Internal server error',
+        code: e.code ?? 'internal_error',
+        message: e.message || 'Internal server error',
       },
     });
   });

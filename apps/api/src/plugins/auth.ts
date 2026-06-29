@@ -25,7 +25,7 @@ function routeKey(method: string, url: string): string {
 }
 
 const authPlugin: FastifyPluginAsync = async (app) => {
-  app.decorateRequest('ctx', null);
+  app.decorateRequest('ctx');
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const key = routeKey(request.method, request.routeOptions?.url ?? request.url);
